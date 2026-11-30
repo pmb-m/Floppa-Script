@@ -1,136 +1,582 @@
 -- Services
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
 local LocalPlayer = Players.LocalPlayer
 
--- Feature toggles
+-- Key Configuration
+local VALID_KEY = "robloxoddkey"
+local isUnlocked = false
+
+-- States & Counters
 local autoClickOn = false
 local autoCollectOn = false
+local clickSession = 0
+local collectSession = 0
+local totalEarned = 0
 
--- 1. Create the main ScreenGui
+-- Clean up existing UI if re-executed
+local playerGui = LocalPlayer:WaitForChild("PlayerGui")
+if playerGui:FindFirstChild("OddHub") then
+	playerGui.OddHub:Destroy()
+end
+
+-- Number Formatter ($1,250,000)
+local function formatMoney(amount)
+	local rounded = math.floor(amount + 0.5)
+	local formatted = tostring(rounded):reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")
+	return "$" .. formatted
+end
+
+-- Smooth Dragging Helper
+local function makeDraggable(dragHandle, targetFrame)
+	local dragging, dragInput, dragStart, startPos
+	dragHandle.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			dragStart = input.Position
+			startPos = targetFrame.Position
+
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then
+					dragging = false
+				end
+			end)
+		end
+	end)
+
+	dragHandle.InputChanged:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+			dragInput = input
+		end
+	end)
+
+	UserInputService.InputChanged:Connect(function(input)
+		if input == dragInput and dragging then
+			local delta = input.Position - dragStart
+			TweenService:Create(targetFrame, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+				Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+			}):Play()
+		end
+	end)
+end
+
+-- 1. Main ScreenGui
 local gui = Instance.new("ScreenGui")
 gui.Name = "OddHub"
 gui.ResetOnSpawn = false
-gui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.Parent = playerGui
 
--- 2. Create the main dark window
+-- ==========================================
+-- KEY SYSTEM WINDOW (380 x 215)
+-- ==========================================
+local keyFrame = Instance.new("Frame")
+keyFrame.Name = "KeySystem"
+keyFrame.Size = UDim2.fromOffset(380, 215)
+keyFrame.Position = UDim2.new(0.5, -190, 0.5, -107)
+keyFrame.BackgroundColor3 = Color3.fromRGB(13, 13, 15)
+keyFrame.BorderSizePixel = 0
+keyFrame.Parent = gui
+
+local keyCorner = Instance.new("UICorner")
+keyCorner.CornerRadius = UDim.new(0, 12)
+keyCorner.Parent = keyFrame
+
+local keyStroke = Instance.new("UIStroke")
+keyStroke.Color = Color3.fromRGB(42, 42, 48)
+keyStroke.Thickness = 1
+keyStroke.Parent = keyFrame
+
+-- Key Header
+local keyHeader = Instance.new("Frame")
+keyHeader.Size = UDim2.new(1, 0, 0, 48)
+keyHeader.BackgroundColor3 = Color3.fromRGB(18, 18, 21)
+keyHeader.BorderSizePixel = 0
+keyHeader.Parent = keyFrame
+
+local keyHeaderCorner = Instance.new("UICorner")
+keyHeaderCorner.CornerRadius = UDim.new(0, 12)
+keyHeaderCorner.Parent = keyHeader
+
+local keyHeaderFill = Instance.new("Frame")
+keyHeaderFill.Size = UDim2.new(1, 0, 0, 12)
+keyHeaderFill.Position = UDim2.new(0, 0, 1, -12)
+keyHeaderFill.BackgroundColor3 = Color3.fromRGB(18, 18, 21)
+keyHeaderFill.BorderSizePixel = 0
+keyHeaderFill.Parent = keyHeader
+
+local keyHeaderDivider = Instance.new("Frame")
+keyHeaderDivider.Size = UDim2.new(1, 0, 0, 1)
+keyHeaderDivider.Position = UDim2.new(0, 0, 1, 0)
+keyHeaderDivider.BackgroundColor3 = Color3.fromRGB(36, 36, 42)
+keyHeaderDivider.BorderSizePixel = 0
+keyHeaderDivider.Parent = keyHeader
+
+local keyTitle = Instance.new("TextLabel")
+keyTitle.Size = UDim2.new(1, -60, 1, 0)
+keyTitle.Position = UDim2.fromOffset(18, 0)
+keyTitle.BackgroundTransparency = 1
+keyTitle.Text = "ODD HUB  •  KEY SYSTEM"
+keyTitle.TextColor3 = Color3.fromRGB(245, 245, 247)
+keyTitle.TextSize = 15
+keyTitle.Font = Enum.Font.GothamBold
+keyTitle.TextXAlignment = Enum.TextXAlignment.Left
+keyTitle.Parent = keyHeader
+
+local closeKeyBtn = Instance.new("TextButton")
+closeKeyBtn.Size = UDim2.fromOffset(28, 28)
+closeKeyBtn.Position = UDim2.new(1, -40, 0, 10)
+closeKeyBtn.BackgroundColor3 = Color3.fromRGB(26, 26, 30)
+closeKeyBtn.BorderSizePixel = 0
+closeKeyBtn.Text = "×"
+closeKeyBtn.TextColor3 = Color3.fromRGB(200, 200, 210)
+closeKeyBtn.TextSize = 18
+closeKeyBtn.Font = Enum.Font.GothamBold
+closeKeyBtn.Parent = keyHeader
+
+local closeKeyCorner = Instance.new("UICorner")
+closeKeyCorner.CornerRadius = UDim.new(0, 7)
+closeKeyCorner.Parent = closeKeyBtn
+
+closeKeyBtn.MouseButton1Click:Connect(function()
+	gui:Destroy()
+end)
+
+makeDraggable(keyHeader, keyFrame)
+
+-- Key Input Box
+local keyInput = Instance.new("TextBox")
+keyInput.Size = UDim2.new(1, -36, 0, 42)
+keyInput.Position = UDim2.fromOffset(18, 66)
+keyInput.BackgroundColor3 = Color3.fromRGB(20, 20, 24)
+keyInput.BorderSizePixel = 0
+keyInput.PlaceholderText = "Enter access key..."
+keyInput.PlaceholderColor3 = Color3.fromRGB(100, 100, 110)
+keyInput.Text = ""
+keyInput.TextColor3 = Color3.fromRGB(245, 245, 250)
+keyInput.TextSize = 14
+keyInput.Font = Enum.Font.GothamMedium
+keyInput.ClearTextOnFocus = false
+keyInput.Parent = keyFrame
+
+local inputCorner = Instance.new("UICorner")
+inputCorner.CornerRadius = UDim.new(0, 8)
+inputCorner.Parent = keyInput
+
+local inputStroke = Instance.new("UIStroke")
+inputStroke.Color = Color3.fromRGB(45, 45, 52)
+inputStroke.Thickness = 1
+inputStroke.Parent = keyInput
+
+-- Verify Button
+local verifyBtn = Instance.new("TextButton")
+verifyBtn.Size = UDim2.new(1, -36, 0, 40)
+verifyBtn.Position = UDim2.fromOffset(18, 120)
+verifyBtn.BackgroundColor3 = Color3.fromRGB(235, 235, 240)
+verifyBtn.BorderSizePixel = 0
+verifyBtn.Text = "Verify Key"
+verifyBtn.TextColor3 = Color3.fromRGB(15, 15, 18)
+verifyBtn.TextSize = 14
+verifyBtn.Font = Enum.Font.GothamBold
+verifyBtn.Parent = keyFrame
+
+local verifyCorner = Instance.new("UICorner")
+verifyCorner.CornerRadius = UDim.new(0, 8)
+verifyCorner.Parent = verifyBtn
+
+-- Key Status Message
+local keyStatus = Instance.new("TextLabel")
+keyStatus.Size = UDim2.new(1, -36, 0, 18)
+keyStatus.Position = UDim2.fromOffset(18, 172)
+keyStatus.BackgroundTransparency = 1
+keyStatus.Text = "Enter your key to unlock ODD HUB"
+keyStatus.TextColor3 = Color3.fromRGB(120, 120, 130)
+keyStatus.TextSize = 12
+keyStatus.Font = Enum.Font.Gotham
+keyStatus.TextXAlignment = Enum.TextXAlignment.Left
+keyStatus.Parent = keyFrame
+
+-- ==========================================
+-- MAIN HUB WINDOW (440 x 295) - Hidden until unlocked
+-- ==========================================
 local main = Instance.new("Frame")
 main.Name = "Main"
-main.Size = UDim2.fromOffset(260, 175)
-main.Position = UDim2.new(0.5, -130, 0.5, -87)
-main.BackgroundColor3 = Color3.fromRGB(18, 18, 18)
+main.Size = UDim2.fromOffset(440, 295)
+main.Position = UDim2.new(0.5, -220, 0.5, -147)
+main.BackgroundColor3 = Color3.fromRGB(13, 13, 15)
 main.BorderSizePixel = 0
-main.Active = true
-main.Draggable = true -- Allows you to drag the window around with your mouse
+main.Visible = false
 main.Parent = gui
 
-local corner = Instance.new("UICorner")
-corner.CornerRadius = UDim.new(0, 8)
-corner.Parent = main
+local mainCorner = Instance.new("UICorner")
+mainCorner.CornerRadius = UDim.new(0, 12)
+mainCorner.Parent = main
 
-local stroke = Instance.new("UIStroke")
-stroke.Color = Color3.fromRGB(60, 60, 60)
-stroke.Thickness = 1
-stroke.Parent = main
+local mainStroke = Instance.new("UIStroke")
+mainStroke.Color = Color3.fromRGB(42, 42, 48)
+mainStroke.Thickness = 1
+mainStroke.Parent = main
 
--- 3. Title Bar
+-- Main Header Bar
+local header = Instance.new("Frame")
+header.Name = "Header"
+header.Size = UDim2.new(1, 0, 0, 54)
+header.BackgroundColor3 = Color3.fromRGB(18, 18, 21)
+header.BorderSizePixel = 0
+header.Parent = main
+
+local headerCorner = Instance.new("UICorner")
+headerCorner.CornerRadius = UDim.new(0, 12)
+headerCorner.Parent = header
+
+local headerBottomFill = Instance.new("Frame")
+headerBottomFill.Size = UDim2.new(1, 0, 0, 12)
+headerBottomFill.Position = UDim2.new(0, 0, 1, -12)
+headerBottomFill.BackgroundColor3 = Color3.fromRGB(18, 18, 21)
+headerBottomFill.BorderSizePixel = 0
+headerBottomFill.Parent = header
+
+local headerDivider = Instance.new("Frame")
+headerDivider.Size = UDim2.new(1, 0, 0, 1)
+headerDivider.Position = UDim2.new(0, 0, 1, 0)
+headerDivider.BackgroundColor3 = Color3.fromRGB(36, 36, 42)
+headerDivider.BorderSizePixel = 0
+headerDivider.Parent = header
+
 local title = Instance.new("TextLabel")
-title.Size = UDim2.new(1, 0, 0, 36)
-title.BackgroundColor3 = Color3.fromRGB(26, 26, 26)
-title.BorderSizePixel = 0
-title.Text = "  ODD HUB  (Press K to Hide)"
-title.TextColor3 = Color3.fromRGB(240, 240, 240)
-title.TextSize = 13
+title.Size = UDim2.new(0, 200, 0, 22)
+title.Position = UDim2.fromOffset(20, 9)
+title.BackgroundTransparency = 1
+title.Text = "ODD HUB"
+title.TextColor3 = Color3.fromRGB(245, 245, 247)
+title.TextSize = 17
 title.Font = Enum.Font.GothamBold
 title.TextXAlignment = Enum.TextXAlignment.Left
-title.Parent = main
+title.Parent = header
 
-local titleCorner = Instance.new("UICorner")
-titleCorner.CornerRadius = UDim.new(0, 8)
-titleCorner.Parent = title
+local subtitle = Instance.new("TextLabel")
+subtitle.Size = UDim2.new(0, 260, 0, 16)
+subtitle.Position = UDim2.fromOffset(20, 30)
+subtitle.BackgroundTransparency = 1
+subtitle.Text = "Floppa Script  •  Press [K] to Hide"
+subtitle.TextColor3 = Color3.fromRGB(125, 125, 135)
+subtitle.TextSize = 12
+subtitle.Font = Enum.Font.Gotham
+subtitle.TextXAlignment = Enum.TextXAlignment.Left
+subtitle.Parent = header
 
--- Helper function to make clean toggle buttons
-local function makeButton(text, yPos)
-	local btn = Instance.new("TextButton")
-	btn.Size = UDim2.new(1, -24, 0, 42)
-	btn.Position = UDim2.fromOffset(12, yPos)
-	btn.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
-	btn.BorderSizePixel = 0
-	btn.Text = text .. ": OFF"
-	btn.TextColor3 = Color3.fromRGB(230, 230, 230)
-	btn.TextSize = 13
-	btn.Font = Enum.Font.GothamSemibold
-	btn.Parent = main
+local minBtn = Instance.new("TextButton")
+minBtn.Size = UDim2.fromOffset(30, 30)
+minBtn.Position = UDim2.new(1, -46, 0, 12)
+minBtn.BackgroundColor3 = Color3.fromRGB(26, 26, 30)
+minBtn.BorderSizePixel = 0
+minBtn.Text = "–"
+minBtn.TextColor3 = Color3.fromRGB(200, 200, 210)
+minBtn.TextSize = 18
+minBtn.Font = Enum.Font.GothamBold
+minBtn.Parent = header
 
-	local btnCorner = Instance.new("UICorner")
-	btnCorner.CornerRadius = UDim.new(0, 6)
-	btnCorner.Parent = btn
+local minCorner = Instance.new("UICorner")
+minCorner.CornerRadius = UDim.new(0, 7)
+minCorner.Parent = minBtn
 
-	return btn
+minBtn.MouseButton1Click:Connect(function()
+	main.Visible = false
+end)
+
+makeDraggable(header, main)
+
+-- Key Verification Logic
+local function attemptUnlock()
+	local entered = keyInput.Text:gsub("^%s*(.-)%s*$", "%1") -- trim whitespace
+	if entered == VALID_KEY then
+		isUnlocked = true
+		keyStatus.Text = "Key accepted! Unlocking..."
+		keyStatus.TextColor3 = Color3.fromRGB(90, 210, 130)
+		inputStroke.Color = Color3.fromRGB(90, 210, 130)
+		task.wait(0.25)
+		keyFrame:Destroy()
+		main.Visible = true
+	else
+		keyStatus.Text = "Invalid key. Please try again."
+		keyStatus.TextColor3 = Color3.fromRGB(235, 85, 85)
+		inputStroke.Color = Color3.fromRGB(235, 85, 85)
+		task.delay(1.2, function()
+if inputStroke and inputStroke.Parent then
+inputStroke.Color = Color3.fromRGB(45, 45, 52)
 end
-
--- 4. Create the two feature buttons
-local clickBtn = makeButton("Auto Click Floppa", 50)
-local collectBtn = makeButton("Auto Collect Money", 104)
-
--- 5. Auto-Clicker Button Logic & Loop
-clickBtn.MouseButton1Click:Connect(function()
-	autoClickOn = not autoClickOn
-	
-	if autoClickOn then
-		clickBtn.Text = "Auto Click Floppa: ON"
-		clickBtn.BackgroundColor3 = Color3.fromRGB(45, 130, 75) -- Green when ON
-		
-		task.spawn(function()
-			while autoClickOn and task.wait() do
-				pcall(function()
-					fireclickdetector(workspace.Floppa.ClickDetector)
-				end)
-			end
-		end)
-	else
-		clickBtn.Text = "Auto Click Floppa: OFF"
-		clickBtn.BackgroundColor3 = Color3.fromRGB(35, 35, 35) -- Dark gray when OFF
-	end
 end)
-
--- 6. Auto-Collector Button Logic & Loop
-collectBtn.MouseButton1Click:Connect(function()
-	autoCollectOn = not autoCollectOn
-	
-	if autoCollectOn then
-		collectBtn.Text = "Auto Collect Money: ON"
-		collectBtn.BackgroundColor3 = Color3.fromRGB(45, 130, 75) -- Green when ON
-		
-		task.spawn(function()
-			while autoCollectOn and task.wait(0.1) do
-				local char = LocalPlayer.Character
-				local root = char and char:FindFirstChild("HumanoidRootPart")
-				
-				if root then
-					for _, item in ipairs(workspace:GetDescendants()) do
-						-- Change "Money" below if your MeshPart has a different name
-						if item.Name == "Money" and item:IsA("MeshPart") and item:FindFirstChildOfClass("TouchTransmitter") then
-							pcall(function()
-								firetouchinterest(root, item, 0)
-								task.wait()
-								firetouchinterest(root, item, 1)
-							end)
-						end
-					end
-				end
-			end
-		end)
-	else
-		collectBtn.Text = "Auto Collect Money: OFF"
-		collectBtn.BackgroundColor3 = Color3.fromRGB(35, 35, 35) -- Dark gray when OFF
-	end
+end
+end
+verifyBtn.MouseButton1Click:Connect(attemptUnlock)
+keyInput.FocusLost:Connect(function(enterPressed)
+if enterPressed then
+attemptUnlock()
+end
 end)
-
--- 7. Press "K" to Hide / Show the GUI
+-- Dual Money Stats Row (Current Balance + Session Earned)
+local statsFrame = Instance.new("Frame")
+statsFrame.Size = UDim2.new(1, -40, 0, 52)
+statsFrame.Position = UDim2.fromOffset(20, 68)
+statsFrame.BackgroundTransparency = 1
+statsFrame.Parent = main
+local function createStatBox(labelText, defaultVal, xScale)
+local box = Instance.new("Frame")
+box.Size = UDim2.new(0.485, 0, 1, 0)
+box.Position = UDim2.fromScale(xScale, 0)
+box.BackgroundColor3 = Color3.fromRGB(20, 20, 24)
+box.BorderSizePixel = 0
+box.Parent = statsFrame
+local c = Instance.new("UICorner")
+c.CornerRadius = UDim.new(0, 9)
+c.Parent = box
+local s = Instance.new("UIStroke")
+s.Color = Color3.fromRGB(38, 38, 44)
+s.Thickness = 1
+s.Parent = box
+local lbl = Instance.new("TextLabel")
+lbl.Size = UDim2.new(1, -24, 0, 16)
+lbl.Position = UDim2.fromOffset(14, 7)
+lbl.BackgroundTransparency = 1
+lbl.Text = labelText
+lbl.TextColor3 = Color3.fromRGB(125, 125, 135)
+lbl.TextSize = 11
+lbl.Font = Enum.Font.GothamSemibold
+lbl.TextXAlignment = Enum.TextXAlignment.Left
+lbl.Parent = box
+local val = Instance.new("TextLabel")
+val.Size = UDim2.new(1, -24, 0, 24)
+val.Position = UDim2.fromOffset(14, 22)
+val.BackgroundTransparency = 1
+val.Text = defaultVal
+val.TextColor3 = Color3.fromRGB(245, 245, 250)
+val.TextSize = 17
+val.Font = Enum.Font.GothamBold
+val.TextXAlignment = Enum.TextXAlignment.Left
+val.Parent = box
+return val
+end
+local currentBalanceLabel = createStatBox("CURRENT BALANCE", "$0", 0)
+local sessionEarnedLabel = createStatBox("MONEY EARNED (SESSION)", "$0", 0.515)
+-- Accurate Currency Tracker
+local trackedCurrencyObj = nil
+local function findCurrencyObject()
+local keywords = {"cash", "money", "coins", "dollar", "floppa", "bal", "currency"}
+local leaderstats = LocalPlayer:FindFirstChild("leaderstats")
+if leaderstats then
+for _, child in ipairs(leaderstats:GetChildren()) do
+if child:IsA("NumberValue") or child:IsA("IntValue") then
+local lower = child.Name:lower()
+for _, kw in ipairs(keywords) do
+if lower:find(kw) then
+return child
+end
+end
+end
+end
+for _, child in ipairs(leaderstats:GetChildren()) do
+if child:IsA("NumberValue") or child:IsA("IntValue") then
+return child
+end
+end
+end
+for _, child in ipairs(LocalPlayer:GetDescendants()) do
+if child:IsA("NumberValue") or child:IsA("IntValue") then
+local lower = child.Name:lower()
+for _, kw in ipairs(keywords) do
+if lower:find(kw) then
+return child
+end
+end
+end
+end
+return nil
+end
+task.spawn(function()
+for _ = 1, 20 do
+trackedCurrencyObj = findCurrencyObject()
+if trackedCurrencyObj then break end
+task.wait(0.25)
+end
+if trackedCurrencyObj then
+local lastBalance = trackedCurrencyObj.Value
+currentBalanceLabel.Text = formatMoney(lastBalance)
+trackedCurrencyObj.Changed:Connect(function(newBalance)
+currentBalanceLabel.Text = formatMoney(newBalance)
+local diff = newBalance - lastBalance
+if diff > 0 then
+totalEarned += diff
+sessionEarnedLabel.Text = formatMoney(totalEarned)
+end
+lastBalance = newBalance
+end)
+end
+end)
+-- Clean Black Toggle Cards
+local function createToggleCard(titleText, descText, yPos, callback)
+local card = Instance.new("TextButton")
+card.Size = UDim2.new(1, -40, 0, 64)
+card.Position = UDim2.fromOffset(20, yPos)
+card.BackgroundColor3 = Color3.fromRGB(20, 20, 24)
+card.AutoButtonColor = false
+card.BorderSizePixel = 0
+card.Text = ""
+card.Parent = main
+local cardCorner = Instance.new("UICorner")
+cardCorner.CornerRadius = UDim.new(0, 9)
+cardCorner.Parent = card
+local cardStroke = Instance.new("UIStroke")
+cardStroke.Color = Color3.fromRGB(38, 38, 44)
+cardStroke.Thickness = 1
+cardStroke.Parent = card
+local titleLbl = Instance.new("TextLabel")
+titleLbl.Size = UDim2.new(1, -95, 0, 20)
+titleLbl.Position = UDim2.fromOffset(16, 12)
+titleLbl.BackgroundTransparency = 1
+titleLbl.Text = titleText
+titleLbl.TextColor3 = Color3.fromRGB(240, 240, 245)
+titleLbl.TextSize = 15
+titleLbl.Font = Enum.Font.GothamSemibold
+titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+titleLbl.Parent = card
+local descLbl = Instance.new("TextLabel")
+descLbl.Size = UDim2.new(1, -95, 0, 16)
+descLbl.Position = UDim2.fromOffset(16, 34)
+descLbl.BackgroundTransparency = 1
+descLbl.Text = descText
+descLbl.TextColor3 = Color3.fromRGB(125, 125, 135)
+descLbl.TextSize = 12
+descLbl.Font = Enum.Font.Gotham
+descLbl.TextXAlignment = Enum.TextXAlignment.Left
+descLbl.Parent = card
+local track = Instance.new("Frame")
+track.Size = UDim2.fromOffset(50, 26)
+track.Position = UDim2.new(1, -66, 0.5, -13)
+track.BackgroundColor3 = Color3.fromRGB(36, 36, 42)
+track.BorderSizePixel = 0
+track.Parent = card
+local trackCorner = Instance.new("UICorner")
+trackCorner.CornerRadius = UDim.new(1, 0)
+trackCorner.Parent = track
+local knob = Instance.new("Frame")
+knob.Size = UDim2.fromOffset(20, 20)
+knob.Position = UDim2.fromOffset(3, 3)
+knob.BackgroundColor3 = Color3.fromRGB(180, 180, 190)
+knob.BorderSizePixel = 0
+knob.Parent = track
+local knobCorner = Instance.new("UICorner")
+knobCorner.CornerRadius = UDim.new(1, 0)
+knobCorner.Parent = knob
+card.MouseEnter:Connect(function()
+TweenService:Create(card, TweenInfo.new(0.15), {BackgroundColor3 = Color3.fromRGB(25, 25, 30)}):Play()
+end)
+card.MouseLeave:Connect(function()
+TweenService:Create(card, TweenInfo.new(0.15), {BackgroundColor3 = Color3.fromRGB(20, 20, 24)}):Play()
+end)
+local isOn = false
+card.MouseButton1Click:Connect(function()
+isOn = not isOn
+local info = TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+if isOn then
+TweenService:Create(track, info, {BackgroundColor3 = Color3.fromRGB(235, 235, 240)}):Play()
+TweenService:Create(knob, info, {Position = UDim2.fromOffset(27, 3), BackgroundColor3 = Color3.fromRGB(15, 15, 18)}):Play()
+TweenService:Create(cardStroke, info, {Color = Color3.fromRGB(90, 90, 100)}):Play()
+else
+TweenService:Create(track, info, {BackgroundColor3 = Color3.fromRGB(36, 36, 42)}):Play()
+TweenService:Create(knob, info, {Position = UDim2.fromOffset(3, 3), BackgroundColor3 = Color3.fromRGB(180, 180, 190)}):Play()
+TweenService:Create(cardStroke, info, {Color = Color3.fromRGB(38, 38, 44)}):Play()
+end
+callback(isOn)
+end)
+end
+-- Footer Status Text
+local statusLabel = Instance.new("TextLabel")
+statusLabel.Size = UDim2.new(1, -40, 0, 18)
+statusLabel.Position = UDim2.new(0, 20, 1, -26)
+statusLabel.BackgroundTransparency = 1
+statusLabel.Text = "Status: Idle"
+statusLabel.TextColor3 = Color3.fromRGB(120, 120, 130)
+statusLabel.TextSize = 12
+statusLabel.Font = Enum.Font.GothamMedium
+statusLabel.TextXAlignment = Enum.TextXAlignment.Left
+statusLabel.Parent = main
+local function updateFooter()
+if autoClickOn and autoCollectOn then
+statusLabel.Text = "Status: Auto-Click & Auto-Collect Running"
+statusLabel.TextColor3 = Color3.fromRGB(235, 235, 240)
+elseif autoClickOn then
+statusLabel.Text = "Status: Auto-Click Running"
+statusLabel.TextColor3 = Color3.fromRGB(235, 235, 240)
+elseif autoCollectOn then
+statusLabel.Text = "Status: Auto-Collect Running"
+statusLabel.TextColor3 = Color3.fromRGB(235, 235, 240)
+else
+statusLabel.Text = "Status: Idle"
+statusLabel.TextColor3 = Color3.fromRGB(120, 120, 130)
+end
+end
+-- Feature 1: Auto Click Floppa
+createToggleCard("Auto Click Floppa", "Continuously triggers Floppa's ClickDetector", 132, function(state)
+autoClickOn = state
+clickSession += 1
+local currentSession = clickSession
+updateFooter()
+if autoClickOn then
+task.spawn(function()
+while autoClickOn and clickSession == currentSession and task.wait() do
+pcall(function()
+fireclickdetector(workspace.Floppa.ClickDetector)
+end)
+end
+end)
+end
+end)
+-- Feature 2: Auto Collect Money
+createToggleCard("Auto Collect Money", "Automatically collects all dropped Money MeshParts", 206, function(state)
+autoCollectOn = state
+collectSession += 1
+local currentSession = collectSession
+updateFooter()
+if autoCollectOn then
+task.spawn(function()
+while autoCollectOn and collectSession == currentSession and task.wait(0.15) do
+local char = LocalPlayer.Character
+local root = char and char:FindFirstChild("HumanoidRootPart")
+if root then
+local descendants = workspace:GetDescendants()
+for i, item in ipairs(descendants) do
+if not (autoCollectOn and collectSession == currentSession) then break end
+if item.Name == "Money" and item:IsA("MeshPart") and item:FindFirstChildOfClass("TouchTransmitter") then
+local itemVal = item:GetAttribute("Value") or item:GetAttribute("Amount")
+if not itemVal then
+local valObj = item:FindFirstChild("Value") or item:FindFirstChild("Amount")
+if valObj and (valObj:IsA("NumberValue") or valObj:IsA("IntValue")) then
+itemVal = valObj.Value
+end
+end
+local ok = pcall(function()
+firetouchinterest(root, item, 0)
+firetouchinterest(root, item, 1)
+end)
+if ok and not trackedCurrencyObj and type(itemVal) == "number" then
+totalEarned += itemVal
+sessionEarnedLabel.Text = formatMoney(totalEarned)
+end
+end
+if i % 250 == 0 then
+task.wait()
+end
+end
+end
+end
+end)
+end
+end)
+-- Keybind [K] to Hide/Show (only works after unlocked)
 UserInputService.InputBegan:Connect(function(input, isTyping)
-	if isTyping then return end
-	if input.KeyCode == Enum.KeyCode.K then
-		main.Visible = not main.Visible
-	end
+if isTyping or not isUnlocked then return end
+if input.KeyCode == Enum.KeyCode.K then
+main.Visible = not main.Visible
+end
 end)
