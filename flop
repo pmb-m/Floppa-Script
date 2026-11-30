@@ -1,0 +1,136 @@
+-- Services
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local LocalPlayer = Players.LocalPlayer
+
+-- Feature toggles
+local autoClickOn = false
+local autoCollectOn = false
+
+-- 1. Create the main ScreenGui
+local gui = Instance.new("ScreenGui")
+gui.Name = "OddHub"
+gui.ResetOnSpawn = false
+gui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+
+-- 2. Create the main dark window
+local main = Instance.new("Frame")
+main.Name = "Main"
+main.Size = UDim2.fromOffset(260, 175)
+main.Position = UDim2.new(0.5, -130, 0.5, -87)
+main.BackgroundColor3 = Color3.fromRGB(18, 18, 18)
+main.BorderSizePixel = 0
+main.Active = true
+main.Draggable = true -- Allows you to drag the window around with your mouse
+main.Parent = gui
+
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 8)
+corner.Parent = main
+
+local stroke = Instance.new("UIStroke")
+stroke.Color = Color3.fromRGB(60, 60, 60)
+stroke.Thickness = 1
+stroke.Parent = main
+
+-- 3. Title Bar
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, 0, 0, 36)
+title.BackgroundColor3 = Color3.fromRGB(26, 26, 26)
+title.BorderSizePixel = 0
+title.Text = "  ODD HUB  (Press K to Hide)"
+title.TextColor3 = Color3.fromRGB(240, 240, 240)
+title.TextSize = 13
+title.Font = Enum.Font.GothamBold
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.Parent = main
+
+local titleCorner = Instance.new("UICorner")
+titleCorner.CornerRadius = UDim.new(0, 8)
+titleCorner.Parent = title
+
+-- Helper function to make clean toggle buttons
+local function makeButton(text, yPos)
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(1, -24, 0, 42)
+	btn.Position = UDim2.fromOffset(12, yPos)
+	btn.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+	btn.BorderSizePixel = 0
+	btn.Text = text .. ": OFF"
+	btn.TextColor3 = Color3.fromRGB(230, 230, 230)
+	btn.TextSize = 13
+	btn.Font = Enum.Font.GothamSemibold
+	btn.Parent = main
+
+	local btnCorner = Instance.new("UICorner")
+	btnCorner.CornerRadius = UDim.new(0, 6)
+	btnCorner.Parent = btn
+
+	return btn
+end
+
+-- 4. Create the two feature buttons
+local clickBtn = makeButton("Auto Click Floppa", 50)
+local collectBtn = makeButton("Auto Collect Money", 104)
+
+-- 5. Auto-Clicker Button Logic & Loop
+clickBtn.MouseButton1Click:Connect(function()
+	autoClickOn = not autoClickOn
+	
+	if autoClickOn then
+		clickBtn.Text = "Auto Click Floppa: ON"
+		clickBtn.BackgroundColor3 = Color3.fromRGB(45, 130, 75) -- Green when ON
+		
+		task.spawn(function()
+			while autoClickOn and task.wait() do
+				pcall(function()
+					fireclickdetector(workspace.Floppa.ClickDetector)
+				end)
+			end
+		end)
+	else
+		clickBtn.Text = "Auto Click Floppa: OFF"
+		clickBtn.BackgroundColor3 = Color3.fromRGB(35, 35, 35) -- Dark gray when OFF
+	end
+end)
+
+-- 6. Auto-Collector Button Logic & Loop
+collectBtn.MouseButton1Click:Connect(function()
+	autoCollectOn = not autoCollectOn
+	
+	if autoCollectOn then
+		collectBtn.Text = "Auto Collect Money: ON"
+		collectBtn.BackgroundColor3 = Color3.fromRGB(45, 130, 75) -- Green when ON
+		
+		task.spawn(function()
+			while autoCollectOn and task.wait(0.1) do
+				local char = LocalPlayer.Character
+				local root = char and char:FindFirstChild("HumanoidRootPart")
+				
+				if root then
+					for _, item in ipairs(workspace:GetDescendants()) do
+						-- Change "Money" below if your MeshPart has a different name
+						if item.Name == "Money" and item:IsA("MeshPart") and item:FindFirstChildOfClass("TouchTransmitter") then
+							pcall(function()
+								firetouchinterest(root, item, 0)
+								task.wait()
+								firetouchinterest(root, item, 1)
+							end)
+						end
+					end
+				end
+			end
+		end)
+	else
+		collectBtn.Text = "Auto Collect Money: OFF"
+		collectBtn.BackgroundColor3 = Color3.fromRGB(35, 35, 35) -- Dark gray when OFF
+	end
+end)
+
+-- 7. Press "K" to Hide / Show the GUI
+UserInputService.InputBegan:Connect(function(input, isTyping)
+	if isTyping then return end
+	if input.KeyCode == Enum.KeyCode.K then
+		main.Visible = not main.Visible
+	end
+end)
